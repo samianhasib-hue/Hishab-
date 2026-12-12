@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f5c4d">
+<title>আমার হিসাব</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#eef3f0;--card:#fff;--ink:#16211d;--mut:#5f6f68;--pri:#0f5c4d;--pri2:#d8ebe5;--gold:#b8860b;--gold2:#faf1d6;--red:#b3261e;--line:#d5dfda}
+@media (prefers-color-scheme:dark){:root{--bg:#101a17;--card:#18262166;--ink:#e6efeb;--mut:#9db0a8;--pri:#4cc2a5;--pri2:#1c3a31;--gold:#e6bf4a;--gold2:#3a3216;--red:#ff8a80;--line:#2a3d36}}
+*{box-sizing:border-box}
+body{margin:0;padding-top:env(safe-area-inset-top,0);background:var(--bg);color:var(--ink);font-family:"Noto Sans Bengali","Hind Siliguri",system-ui,sans-serif;font-size:16px;line-height:1.5;padding-bottom:84px}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:4px 0 14px}h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.big{font-size:2rem;font-weight:700;color:var(--pri)}
+.mut{color:var(--mut);font-size:.88rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.dan{background:var(--gold2);border-color:var(--gold)}.dan .big{color:var(--gold)}
+label{display:block;font-size:.88rem;color:var(--mut);margin:10px 0 3px}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;border:0;border-radius:10px;padding:11px 16px;background:var(--pri);color:#fff;font-weight:600;margin-top:12px;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#0b1a15}}
+button.s{background:var(--pri2);color:var(--pri);padding:6px 10px;margin:0;font-size:.85rem}
+button.d{background:transparent;color:var(--red);padding:6px 8px;margin:0;font-size:.85rem}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:dark){nav{background:#18262f}}
+nav button{flex:1;margin:0;border-radius:0;background:transparent;color:var(--mut);padding:12px 2px;font-size:.78rem}
+nav button.on{color:var(--pri);box-shadow:inset 0 3px 0 var(--pri)}
+.lock{color:var(--mut);font-size:.8rem}
+.neg{color:var(--red)}
+.bar{height:8px;background:var(--pri2);border-radius:6px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--pri)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY="amar-hisab-v1";
+let S,view="home";
+const def=()=>({income:{},tx:[],buckets:[{id:"b1",name:"ঈদ",pct:5,locked:false},{id:"b2",name:"কুরবানি",pct:5,locked:false},{id:"b3",name:"এক্সট্রা সেভিংস (তোলা যাবে না)",pct:10,locked:true}],danStart:new Date().toISOString(),dan:[]});
+function load(){try{const r=localStorage.getItem(KEY);S=r?JSON.parse(r):def()}catch(e){S=def()}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert("সংরক্ষণ করা যায়নি। ব্যাকআপ নিন।")}}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>"৳"+Math.round(n).toLocaleString("en-IN");
+const fmt=ts=>new Date(ts).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const ym=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+const uid=()=>"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+
+function bal(id){return S.tx.reduce((a,t)=>a+(t.split[id]||0),0)}
+function total(){return S.tx.reduce((a,t)=>a+Object.values(t.split).reduce((x,y)=>x+y,0),0)}
+function incomeFor(d){const k=ym(d);if(S.income[k]!=null)return S.income[k];
+  const ks=Object.keys(S.income).filter(x=>x<=k).sort();return ks.length?S.income[ks[ks.length-1]]:0}
+function monday(d){const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function danCalc(){const now=monday(new Date());let w=monday(new Date(S.danStart)),owed=0,n=0;
+  while(w<=now){owed+=incomeFor(w)*0.01/4;w.setDate(w.getDate()+7);n++}
+  const paid=S.dan.reduce((a,p)=>a+p.amt,0);
+  return{owed,paid,due:Math.max(0,owed-paid),rate:incomeFor(new Date())*0.01/4,weeks:n}}
+
+function homeV(){
+  const t=total(),g=bal("gen"),inc=incomeFor(new Date()),d=danCalc();
+  const bs=S.buckets.map(b=>`<div class="row"><span>${esc(b.name)}<br><span class="mut">${b.pct}% ভাগ</span></span><b>${money(bal(b.id))}</b></div>`).join("");
+  const free=S.buckets.reduce((a,b)=>a+(b.locked?0:bal(b.id)),0)+g;
+  return `<h1>আমার হিসাব</h1>
+  <div class="card"><div class="mut">ব্যাংকে মোট জমা</div><div class="big">${money(t)}</div>
+  <div class="mut">খরচ করা যাবে (তালা ছাড়া): <b>${money(free)}</b></div></div>
+  <div class="card dan"><h2>এই সপ্তাহের দান</h2><div class="mut">মাসিক আয় ${money(inc)} এর ১% ÷ ৪</div>
+  <div class="big">${money(d.rate)}</div>
+  <div>এ পর্যন্ত মোট বাকি: <b>${money(d.due)}</b></div>
+  <button onclick="go('dan')">দান দেখুন / দিয়েছি</button></div>
+  <div class="card"><h2>কোন খাতে কত জমেছে</h2>${bs}
+  <div class="row"><span>সাধারণ সেভিংস<br><span class="mut">বাকি অংশ</span></span><b>${money(g)}</b></div></div>`}
+
+function moneyV(){
+  const opts=[`<option value="gen">সাধারণ সেভিংস</option>`].concat(S.buckets.filter(b=>!b.locked).map(b=>`<option value="${b.id}">${esc(b.name)}</option>`)).join("");
+  const sumPct=S.buckets.reduce((a,b)=>a+b.pct,0);
+  return `<h1>জমা ও উত্তোলন</h1>
+  <div class="card"><h2>টাকা জমা</h2><div class="mut">খাতের শতাংশ অনুযায়ী নিজে নিজে ভাগ হবে (মোট ${sumPct}%, বাকি সাধারণ সেভিংস)।</div>
+  <label>পরিমাণ (৳)</label><input id="sa" type="number" inputmode="decimal">
+  <label>নোট (ঐচ্ছিক)</label><input id="sn">
+  <button onclick="addSave()">জমা করুন</button></div>
+  <div class="card"><h2>ক্যাশআউট (ব্যাংক থেকে তুলেছি)</h2>
+  <label>পরিমাণ (৳)</label><input id="ca" type="number" inputmode="decimal">
+  <label>কোন খাত থেকে কমবে</label><select id="cb">${opts}</select>
+  <label>নোট (ঐচ্ছিক)</label><input id="cn">
+  <button onclick="addCash()">ক্যাশআউট করুন</button></div>`}
+function addSave(){const a=parseFloat($("sa").value);if(!(a>0))return alert("সঠিক পরিমাণ লিখুন");
+  const split={};let used=0;S.buckets.forEach(b=>{const v=Math.round(a*b.pct)/100;split[b.id]=v;used+=v});split.gen=a-used;
+  S.tx.unshift({id:uid(),ts:Date.now(),type:"save",amt:a,note:$("sn").value,split});save();go("home")}
+function addCash(){const a=parseFloat($("ca").value),b=$("cb").value;if(!(a>0))return alert("সঠিক পরিমাণ লিখুন");
+  if(a>bal(b))return alert("এই খাতে এত টাকা নেই। আছে: "+money(bal(b)));
+  S.tx.unshift({id:uid(),ts:Date.now(),type:"cash",amt:a,note:$("cn").value,split:{[b]:-a}});save();go("home")}
+
+function danV(){
+  const d=danCalc(),k=ym(new Date()),cur=S.income[k]!=null?S.income[k]:"";
+  const ps=S.dan.map((p,i)=>`<div class="row"><span>${fmt(p.ts)}</span><span><b>${money(p.amt)}</b> <button class="d" onclick="delDan(${i})">মুছুন</button></span></div>`).join("")||`<div class="mut">এখনো কিছু দেওয়া হয়নি।</div>`;
+  return `<h1>সাপ্তাহিক দান</h1>
+  <div class="card"><h2>এই মাসের আয়</h2><div class="mut">আয় কম-বেশি হলে এখানে বদলান। দানের হিসাব নিজে বদলাবে।</div>
+  <label>মাসিক আয় (৳)</label><input id="inc" type="number" inputmode="decimal" value="${cur}">
+  <button onclick="setInc()">আয় সেভ করুন</button></div>
+  <div class="card dan"><div class="mut">সাপ্তাহিক হার (আয়ের ১% ÷ ৪)</div><div class="big">${money(d.rate)}</div>
+  <div>মোট হয়েছে (${d.weeks} সপ্তাহ): ${money(d.owed)}</div><div>দেওয়া হয়েছে: ${money(d.paid)}</div>
+  <div><b>পরের সপ্তাহে দিতে হবে (জমা): ${money(d.due)}</b></div></div>
+  <div class="card"><h2>দান দিয়েছি</h2><label>পরিমাণ (৳)</label><input id="dp" type="number" inputmode="decimal" value="${Math.round(d.due)||""}">
+  <button onclick="payDan()">দান লিখে রাখুন</button></div>
+  <div class="card"><h2>দেওয়ার তালিকা</h2>${ps}</div>`}
+function setInc(){const a=parseFloat($("inc").value);if(!(a>=0))return alert("সঠিক পরিমাণ লিখুন");S.income[ym(new Date())]=a;save();go("dan")}
+function payDan(){const a=parseFloat($("dp").value);if(!(a>0))return alert("সঠিক পরিমাণ লিখুন");S.dan.unshift({ts:Date.now(),amt:a});save();go("dan")}
+function delDan(i){if(confirm("মুছে ফেলবেন?")){S.dan.splice(i,1);save();go("dan")}}
+
+function bktV(){
+  const rows=S.buckets.map(b=>`<div class="card"><label>নাম</label><input value="${esc(b.name)}" onchange="upB('${b.id}','name',this.value)">
+  <div class="two"><div><label>শতাংশ (%)</label><input type="number" inputmode="decimal" value="${b.pct}" onchange="upB('${b.id}','pct',this.value)"></div>
+  <div><label>তালা (তোলা যাবে না)</label><select onchange="upB('${b.id}','locked',this.value)"><option value="0" ${b.locked?"":"selected"}>না</option><option value="1" ${b.locked?"selected":""}>হ্যাঁ</option></select></div></div>
+  <div class="row"><span class="mut">জমা আছে: ${money(bal(b.id))}</span><button class="d" onclick="delB('${b.id}')">খাত মুছুন</button></div></div>`).join("");
+  return `<h1>খাত ও ইভেন্ট</h1><div class="mut" style="margin-bottom:10px">ইভেন্ট যোগ বা বাদ দিতে পারবেন। শতাংশ বদলালে শুধু নতুন জমায় প্রযোজ্য হবে। বাকি অংশ সাধারণ সেভিংসে যায়।</div>${rows}
+  <div class="card"><h2>নতুন খাত</h2><label>নাম</label><input id="nb"><label>শতাংশ (%)</label><input id="np" type="number" inputmode="decimal">
+  <button onclick="addB()">যোগ করুন</button></div>`}
+function upB(id,f,v){const b=S.buckets.find(x=>x.id===id);b[f]=f==="pct"?Math.max(0,parseFloat(v)||0):f==="locked"?v==="1":v;save();go("bkt")}
+function addB(){const n=$("nb").value.trim(),p=parseFloat($("np").value)||0;if(!n)return alert("নাম লিখুন");S.buckets.push({id:uid(),name:n,pct:p,locked:false});save();go("bkt")}
+function delB(id){const b=S.buckets.find(x=>x.id===id);if(!confirm(`"${b.name}" মুছবেন? এর জমা ${money(bal(id))} সাধারণ সেভিংসে যাবে।`))return;
+  S.tx.forEach(t=>{if(t.split[id]!=null){t.split.gen=(t.split.gen||0)+t.split[id];delete t.split[id]}});S.buckets=S.buckets.filter(x=>x.id!==id);save();go("bkt")}
+
+function histV(){
+  const nm=id=>id==="gen"?"সাধারণ":(S.buckets.find(b=>b.id===id)||{name:"?"}).name;
+  const rows=S.tx.map(t=>`<div class="row"><span>${t.type==="save"?"জমা":"ক্যাশআউট"}${t.note?" · "+esc(t.note):""}<br><span class="mut">${fmt(t.ts)}${t.type==="cash"?" · "+esc(nm(Object.keys(t.split)[0])):""}</span></span>
+  <span><b class="${t.type==="cash"?"neg":""}">${t.type==="cash"?"−":"+"}${money(t.amt)}</b> <button class="d" onclick="delTx('${t.id}')">মুছুন</button></span></div>`).join("")||`<div class="mut">এখনো কোনো লেনদেন নেই। "জমা" ট্যাব থেকে শুরু করুন।</div>`;
+  return `<h1>ইতিহাস ও ব্যাকআপ</h1><div class="card">${rows}</div>
+  <div class="card"><h2>ব্যাকআপ</h2><div class="mut">ব্রাউজারের ডেটা মুছলে হিসাব চলে যায়। "কপি করুন" চেপে লেখাটি Notes বা WhatsApp-এ সেভ রাখুন। ফিরিয়ে আনতে নিচের ঘরে সেই লেখা পেস্ট করুন।</div>
+  <button onclick="exp()">ব্যাকআপ কপি করুন</button>
+  <label>ব্যাকআপ লেখা (এখানে পেস্ট করুন)</label><textarea id="bk" rows="4" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></textarea>
+  <button onclick="imp()">ফিরিয়ে আনুন</button></div>`}
+function delTx(id){if(confirm("এই লেনদেন মুছে ফেলবেন?")){S.tx=S.tx.filter(t=>t.id!==id);save();go("hist")}}
+function exp(){const t=JSON.stringify(S);$("bk").value=t;$("bk").select();try{navigator.clipboard.writeText(t).then(()=>alert("কপি হয়েছে। এখন Notes বা WhatsApp-এ পেস্ট করে রাখুন।"),()=>alert("ঘরের লেখাটি নিজে কপি করুন।"))}catch(e){alert("ঘরের লেখাটি নিজে কপি করুন।")}}
+function imp(){try{const d=JSON.parse($("bk").value);if(!d.tx||!d.buckets)throw 0;
+  if(confirm("বর্তমান হিসাব বদলে ব্যাকআপ বসাবেন?")){S=d;save();go("home")}}catch(e){alert("লেখাটি সঠিক ব্যাকআপ নয়")}}
+
+const tabs=[["home","হোম",homeV],["money","জমা/তোলা",moneyV],["dan","দান",danV],["bkt","খাত",bktV],["hist","ইতিহাস",histV]];
+function go(v){view=v;render()}
+function render(){const t=tabs.find(x=>x[0]===view);$("app").innerHTML=t[2]();
+  $("nav").innerHTML=tabs.map(x=>`<button class="${x[0]===view?"on":""}" onclick="go('${x[0]}')">${x[1]}</button>`).join("");window.scrollTo(0,0)}
+load();render();
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+</script>
+</body>
+</html>
